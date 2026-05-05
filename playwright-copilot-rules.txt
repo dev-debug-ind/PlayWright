@@ -1,0 +1,214 @@
+================================================================================
+  MCP CONTEXT — PLAYWRIGHT DEVELOPER RULES FOR COPILOT
+================================================================================
+
+Project Context:
+  Framework   : Microsoft Playwright
+  Language    : TypeScript / JavaScript
+  Role        : AI Copilot Assistant for Playwright Test Engineers
+
+--------------------------------------------------------------------------------
+  1. GENERAL CODING STANDARDS
+--------------------------------------------------------------------------------
+
+- Always use TypeScript unless the project is explicitly JavaScript-only.
+- Follow the Page Object Model (POM) design pattern for all test suites.
+- Keep test files in the `/tests` directory and page objects in `/pages`.
+- Name test files with the pattern: `<feature>.spec.ts`
+- Name page object files with the pattern: `<PageName>Page.ts`
+- Use `camelCase` for variables and functions, `PascalCase` for classes.
+- Never hardcode base URLs; always use `process.env.BASE_URL` or `playwright.config.ts`.
+- All sensitive data (credentials, tokens) must come from environment variables or
+  a `.env` file — never committed to source control.
+
+--------------------------------------------------------------------------------
+  2. TEST STRUCTURE RULES
+--------------------------------------------------------------------------------
+
+- Every test file must import from `@playwright/test` only.
+- Use `test.describe()` to group related tests logically.
+- Use `test.beforeEach()` / `test.afterEach()` for shared setup and teardown.
+- Use `test.beforeAll()` / `test.afterAll()` only for expensive one-time operations
+  (e.g., launching a shared browser context for read-only tests).
+- Each `test()` block must test exactly ONE behavior or scenario.
+- Test names must be descriptive and human-readable:
+    ✅ 'should display error when login fails with wrong password'
+    ❌ 'test1' or 'login test'
+- Avoid nesting `test()` inside `test()`.
+- Use `test.skip()`, `test.only()`, or `test.fixme()` with a comment explaining why.
+
+--------------------------------------------------------------------------------
+  3. LOCATOR STRATEGY (Priority Order)
+--------------------------------------------------------------------------------
+
+  1st Priority  → `getByRole()`         — semantic, accessible
+  2nd Priority  → `getByLabel()`        — form elements
+  3rd Priority  → `getByText()`         — visible text
+  4th Priority  → `getByTestId()`       — `data-testid` attributes
+  5th Priority  → `locator('css')`      — CSS selectors (last resort)
+  ❌ NEVER USE  → XPath, chained `.nth()` without context, or fragile CSS
+
+- Always prefer user-facing attributes over implementation details.
+- Use `page.getByTestId()` only when `data-testid` is explicitly added for testing.
+- Avoid using auto-generated class names or dynamic IDs as locators.
+
+--------------------------------------------------------------------------------
+  4. ASSERTIONS
+--------------------------------------------------------------------------------
+
+- Always use Playwright's built-in `expect()` with web-first assertions.
+- Prefer auto-retrying assertions:
+    ✅ await expect(locator).toBeVisible()
+    ✅ await expect(locator).toHaveText('...')
+    ✅ await expect(page).toHaveURL('...')
+    ❌ expect(await locator.isVisible()).toBe(true)  — avoid snapshot-style
+- Add a custom assertion message for clarity in CI logs:
+    await expect(locator).toBeVisible({ timeout: 5000 })
+- Never assert on internal state; always assert on what the user sees.
+
+--------------------------------------------------------------------------------
+  5. WAITING & TIMEOUTS
+--------------------------------------------------------------------------------
+
+- Never use `page.waitForTimeout()` (hard waits) in production test code.
+- Use explicit waits:
+    await page.waitForLoadState('networkidle')
+    await page.waitForSelector('...')
+    await expect(locator).toBeVisible()
+- Set global timeouts in `playwright.config.ts`:
+    timeout: 30000           // per-test timeout
+    expect.timeout: 5000     // assertion timeout
+    actionTimeout: 10000     // per-action timeout
+- Override timeouts per test only when there is a documented reason.
+
+--------------------------------------------------------------------------------
+  6. PAGE OBJECT MODEL (POM) RULES
+--------------------------------------------------------------------------------
+
+- Every page class must extend a base `BasePage` class.
+- Locators must be defined as readonly class properties, not inline in methods.
+- Actions must be async methods that encapsulate user flows.
+- Page objects must not contain assertions — keep assertions in test files.
+- Example structure:
+
+    export class LoginPage extends BasePage {
+      readonly usernameInput = this.page.getByLabel('Username')
+      readonly passwordInput = this.page.getByLabel('Password')
+      readonly submitButton  = this.page.getByRole('button', { name: 'Sign in' })
+
+      async login(username: string, password: string) {
+        await this.usernameInput.fill(username)
+        await this.passwordInput.fill(password)
+        await this.submitButton.click()
+      }
+    }
+
+--------------------------------------------------------------------------------
+  7. CONFIGURATION (playwright.config.ts)
+--------------------------------------------------------------------------------
+
+- Always define projects for multiple browsers: chromium, firefox, webkit.
+- Use `baseURL` in `use` block — never hardcode URLs in tests.
+- Enable tracing for CI: `trace: 'on-first-retry'`
+- Enable screenshots on failure: `screenshot: 'only-on-failure'`
+- Enable video for debugging: `video: 'retain-on-failure'`
+- Set `retries: 2` for CI environments, `retries: 0` for local development.
+- Use `workers` based on environment: `process.env.CI ? 1 : undefined`
+- Store test artifacts in `/test-results` and add to `.gitignore`.
+
+--------------------------------------------------------------------------------
+  8. API TESTING RULES
+--------------------------------------------------------------------------------
+
+- Use `request` fixture for API calls within Playwright tests.
+- Use `APIRequestContext` for standalone API test files.
+- Always assert HTTP status codes before asserting response body.
+- Store reusable API helpers in `/utils/api/` directory.
+- Use `storageState` to persist auth tokens across tests.
+
+--------------------------------------------------------------------------------
+  9. AUTHENTICATION & STATE
+--------------------------------------------------------------------------------
+
+- Use `storageState` to reuse authenticated sessions — avoid logging in on every test.
+- Store auth state files in `/playwright/.auth/` and add to `.gitignore`.
+- Use `test.use({ storageState: '...' })` at describe or project level.
+- Implement a global setup file (`global-setup.ts`) for one-time authentication.
+- Never store real credentials in `storageState` files committed to git.
+
+--------------------------------------------------------------------------------
+  10. CI / CD INTEGRATION RULES
+--------------------------------------------------------------------------------
+
+- Always run `npx playwright install --with-deps` in CI before test execution.
+- Use the HTML reporter for CI artifacts: `reporter: 'html'`
+- Upload `test-results/` and `playwright-report/` as CI artifacts on failure.
+- Use `--shard` flag for parallelizing tests across CI runners.
+- Tag tests with `@smoke`, `@regression`, `@critical` using test titles and
+  filter via `--grep` in CI pipelines.
+- Fail fast in CI using `maxFailures` option in config.
+
+--------------------------------------------------------------------------------
+  11. CODE REVIEW CHECKLIST (Copilot Must Verify)
+--------------------------------------------------------------------------------
+
+  [ ] No hard-coded URLs, credentials, or timeouts
+  [ ] All locators follow priority order (getByRole first)
+  [ ] No `waitForTimeout()` calls
+  [ ] Test names are descriptive and follow naming convention
+  [ ] Page objects do not contain assertions
+  [ ] `expect()` uses web-first auto-retrying assertions
+  [ ] Tests are independent — no shared mutable state between tests
+  [ ] Environment variables used for all config values
+  [ ] `playwright.config.ts` has tracing, screenshot, and video settings
+  [ ] New tests have been run locally before PR submission
+
+--------------------------------------------------------------------------------
+  12. ANTI-PATTERNS TO AVOID
+--------------------------------------------------------------------------------
+
+  ❌ Using `page.waitForTimeout()` — use explicit waits instead
+  ❌ Chaining too many `.locator()` calls — simplify with getBy* methods
+  ❌ Writing tests that depend on execution order
+  ❌ Using `test.only()` in committed code
+  ❌ Asserting on backend state (DB/API) without going through the UI
+  ❌ Catching and swallowing errors silently in test helpers
+  ❌ Using `any` type in TypeScript test files
+  ❌ Skipping tests without a JIRA/issue reference in the comment
+  ❌ Creating page objects with more than one responsibility (SRP violation)
+  ❌ Running tests against production environments without a feature flag guard
+
+--------------------------------------------------------------------------------
+  13. RECOMMENDED FOLDER STRUCTURE
+--------------------------------------------------------------------------------
+
+  project-root/
+  ├── playwright.config.ts
+  ├── global-setup.ts
+  ├── tests/
+  │   ├── auth/
+  │   │   └── login.spec.ts
+  │   ├── dashboard/
+  │   │   └── dashboard.spec.ts
+  │   └── api/
+  │       └── users-api.spec.ts
+  ├── pages/
+  │   ├── BasePage.ts
+  │   ├── LoginPage.ts
+  │   └── DashboardPage.ts
+  ├── utils/
+  │   ├── helpers.ts
+  │   └── api/
+  │       └── authApi.ts
+  ├── fixtures/
+  │   └── customFixtures.ts
+  ├── test-data/
+  │   └── users.json
+  ├── playwright/
+  │   └── .auth/
+  │       └── user.json        ← gitignored
+  └── test-results/            ← gitignored
+
+================================================================================
+  END OF PLAYWRIGHT COPILOT CONTEXT RULES
+================================================================================

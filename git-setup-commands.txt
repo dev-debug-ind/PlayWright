@@ -1,0 +1,27 @@
+# Git Setup and Push Commands for Playwright Project
+# Run these commands after installing Git from https://git-scm.com/downloads
+
+# 1. Initialize git repository
+git init
+
+# 2. Add all files
+git add .
+
+# 3. Commit the changes
+git commit -m "Initial commit: Playwright login automation with POM"
+
+# 4. Create a new repository on GitHub (do this manually on github.com)
+# Go to https://github.com/new
+# Repository name: playwright-login-automation
+# Make it public or private as preferred
+# Don't initialize with README, .gitignore, or license
+
+# 5. Add the remote repository (replace YOUR_USERNAME with your GitHub username)
+# git remote add origin https://github.com/YOUR_USERNAME/playwright-login-automation.git
+
+# 6. Push to GitHub
+# git push -u origin main
+
+# If you get an error about 'main' vs 'master', you might need:
+# git branch -M main
+# git push -u origin main
